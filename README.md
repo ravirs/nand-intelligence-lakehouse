@@ -3,6 +3,8 @@
 AI-powered semiconductor test, yield and failure analytics: a public reference implementation
 built on **synthetic NAND test data** and open semiconductor datasets.
 
+**Live demo:** https://ravirs.github.io/nand-intelligence-lakehouse/
+
 [![ci](https://github.com/ravirs/nand-intelligence-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/ravirs/nand-intelligence-lakehouse/actions/workflows/ci.yml)
 
 > The NAND data here is synthetic. It has realistic structure and known, documented root
@@ -20,8 +22,8 @@ built on **synthetic NAND test data** and open semiconductor datasets.
 | 5 | **FA Copilot** | Evidence-scored investigator over SQL, knowledge-base RAG and defect search; optional Claude narrative and an MCP server | top hypothesis matches the true mechanism on 94% of failing dies |
 | 6 | **Enterprise MLOps** | MLflow tracking, YAML evaluation gates, model registry with challenger/champion aliases (SQLite locally, Unity Catalog on Databricks) | 3 models gated and promoted to `champion`; a model that fails a gate is never registered |
 
-Demo page with charts and example FA reports: [site/index.html](site/index.html), published by
-the `pages` workflow to GitHub Pages.
+**Live demo:** https://ravirs.github.io/nand-intelligence-lakehouse/ (charts, metrics and example FA
+reports; source in [site/](site/), published by the `pages` workflow).
 
 <p align="center">
   <img src="site/assets/commonality.png" width="48%" alt="Commonality analysis bar chart">
