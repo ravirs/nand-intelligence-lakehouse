@@ -94,8 +94,68 @@ def _pct(x, d=0):
     return f"{100 * x:.{d}f}%"
 
 
-def build(results_dir: Path, out: Path) -> Path:
+def real_section(real: dict) -> str:
+    """Section 7: the same models on public real datasets (from ``nandlake-real``)."""
+    if not real:
+        return ""
+    parts = [
+        '<h2 id="real">7. Real datasets</h2>',
+        "<p>The synthetic fab makes every result checkable against ground truth. These runs check the "
+        "methods on public real data, with <code>nandlake-real</code>.</p>",
+    ]
+    w = real.get("wafer_maps")
+    if w:
+        syn, rl = w["trained_on_synthetic"], w["trained_on_real"]
+        parts.append(
+            f"<h3>Wafer maps: MixedWM38 ({w['maps']:,} single-pattern maps)</h3>"
+            "<table><tr><th>Classifier trained on</th><th>Tested on</th><th class=num>Accuracy</th><th class=num>Macro-F1</th></tr>"
+            f"<tr><td>Real MixedWM38 maps (70%)</td><td>Real (30%)</td><td class=num>{rl['accuracy']:.3f}</td><td class=num>{rl['macro_f1']:.3f}</td></tr>"
+            f"<tr><td>Synthetic maps only</td><td>Real (30%)</td><td class=num>{syn['accuracy']:.3f}</td><td class=num>{syn['macro_f1']:.3f}</td></tr></table>"
+            "<p>The hand-crafted radial and angular features separate real patterns almost perfectly when trained on real "
+            "maps. Trained on synthetic maps alone they transfer poorly: real maps carry about "
+            f"{_pct(w['fail_rate_real']['none'])} background fails against {_pct(w['fail_rate_synthetic']['none'], 1)} "
+            "in the generator, and much larger pattern areas. Calibrating the generator to real fallout is the next step.</p>"
+        )
+    sc = real.get("secom")
+    if sc:
+        t, f = sc["time_ordered_holdout"], sc["shuffled_5fold"]
+        parts.append(
+            f"<h3>Fab sensor data: UCI SECOM ({sc['runs']:,} runs, {sc['sensors_used']} sensors, {_pct(sc['fail_rate'], 1)} fails)</h3>"
+            "<table><tr><th>Validation</th><th class=num>ROC-AUC</th><th class=num>PR-AUC</th></tr>"
+            f"<tr><td>Shuffled 5-fold</td><td class=num>{f['roc_auc']:.3f}</td><td class=num>{f['pr_auc']:.3f}</td></tr>"
+            f"<tr><td>Time-ordered 70/30 holdout</td><td class=num>{t['roc_auc']:.3f}</td><td class=num>{t['pr_auc']:.3f}</td></tr></table>"
+            "<p>The same XGBoost model looks useful under shuffled cross-validation and only slightly better than chance on the "
+            "time-ordered holdout. The process drifts, so validation must respect time order, as Module 2 does by "
+            "holding out whole lots.</p>"
+        )
+    mv = real.get("mvtec")
+    if mv:
+        rows = "".join(
+            f"<tr><td>{c}</td><td class=num>{v['padim_lite']['image_auroc']:.3f}</td>"
+            f"<td class=num>{v['padim_lite']['pixel_auroc']:.3f}</td>"
+            + (
+                f"<td class=num>{v['patchcore_resnet18']['image_auroc']:.3f}</td>"
+                f"<td class=num>{v['patchcore_resnet18']['pixel_auroc']:.3f}</td>"
+                if "patchcore_resnet18" in v
+                else "<td></td><td></td>"
+            )
+            + "</tr>"
+            for c, v in mv.items()
+        )
+        parts.append(
+            "<h3>Inspection images: MVTec AD textures</h3>"
+            "<table><tr><th>Category</th><th class=num>Hand-crafted image AUROC</th><th class=num>Hand-crafted pixel AUROC</th>"
+            f"<th class=num>PatchCore image AUROC</th><th class=num>PatchCore pixel AUROC</th></tr>{rows}</table>"
+            "<p>The hand-crafted model relies on aligned, periodic array images and per-position statistics, which suit "
+            "NAND arrays but not free textures. PatchCore with an ImageNet-pretrained ResNet-18 (no defect labels) "
+            "handles them; it is the backbone to use on real inspection images.</p>"
+        )
+    return "\n".join(parts)
+
+
+def build(results_dir: Path, out: Path, real_path: Path | None = None) -> Path:
     r = json.loads((results_dir / "results.json").read_text())
+    real = json.loads(real_path.read_text()) if real_path and real_path.exists() else {}
     figs = build_all(results_dir, out / "assets", r)
     m2, m3, m4, m5 = r["module2"], r["module3"], r["module4"], r["module5"]
     wc, fmod = m2["wafer_classifier"], m2["failure_model"]
@@ -162,7 +222,7 @@ def build(results_dir: Path, out: Path) -> Path:
 <title>NAND Intelligence Lakehouse</title><meta name="description" content="AI-powered NAND test, yield and failure analytics on synthetic and open semiconductor data.">
 <style>{CSS}</style></head><body><main>
 <nav><a href="{REPO}">GitHub repo</a><a href="#lakehouse">Lakehouse</a><a href="#yield">Yield</a>
-<a href="#adaptive">Adaptive test</a><a href="#defects">Defects</a><a href="#copilot">FA copilot</a><a href="#mlops">MLOps</a></nav>
+<a href="#adaptive">Adaptive test</a><a href="#defects">Defects</a><a href="#copilot">FA copilot</a><a href="#mlops">MLOps</a><a href="#real">Real data</a></nav>
 <h1>NAND Intelligence Lakehouse</h1>
 <p class="lede">A public reference implementation of AI-powered semiconductor test, yield and failure analytics:
 a Delta lakehouse of synthetic NAND test data, models for wafer maps, escapes and defects, an adaptive test
@@ -225,6 +285,8 @@ promoted to the <code>champion</code> alias only if it is at least as good as th
 registry is Unity Catalog.</p>
 <table><tr><th>Model</th><th>Gates</th><th>Checks</th><th>Registry</th></tr>{life_rows}</table>
 
+{real_section(real)}
+
 <h2>Run it yourself</h2>
 <pre>pip install -e ".[all]"
 nandlake-generate --out data
@@ -245,8 +307,9 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Build the static demo site.")
     ap.add_argument("--results", default="data/results")
     ap.add_argument("--out", default="site")
+    ap.add_argument("--real", default="docs/real_results.json", help="output of nandlake-real, if any")
     args = ap.parse_args(argv)
-    print(build(Path(args.results), Path(args.out)))
+    print(build(Path(args.results), Path(args.out), Path(args.real)))
 
 
 if __name__ == "__main__":

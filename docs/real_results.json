@@ -1,0 +1,109 @@
+{
+ "secom": {
+  "runs": 1567,
+  "sensors_used": 446,
+  "fail_rate": 0.06636885768985322,
+  "time_ordered_holdout": {
+   "roc_auc": 0.5853068280034572,
+   "pr_auc": 0.07285049563907946
+  },
+  "shuffled_5fold": {
+   "roc_auc": 0.6992152584257847,
+   "pr_auc": 0.15268101862643785
+  }
+ },
+ "wafer_maps": {
+  "maps": 8015,
+  "test_maps": 2405,
+  "trained_on_synthetic": {
+   "accuracy": 0.25904365904365906,
+   "macro_f1": 0.26956734245026087,
+   "per_class_f1": {
+    "none": 0.31,
+    "Center": 0.597,
+    "Donut": 0.543,
+    "Edge-Loc": 0.0,
+    "Edge-Ring": 0.641,
+    "Loc": 0.0,
+    "Near-full": 0.308,
+    "Random": 0.026,
+    "Scratch": 0.0
+   }
+  },
+  "trained_on_real": {
+   "accuracy": 0.9875259875259875,
+   "macro_f1": 0.9843256182958425,
+   "per_class_f1": {
+    "none": 1.0,
+    "Center": 0.987,
+    "Donut": 0.987,
+    "Edge-Loc": 0.975,
+    "Edge-Ring": 0.979,
+    "Loc": 0.995,
+    "Near-full": 0.953,
+    "Random": 0.99,
+    "Scratch": 0.993
+   }
+  },
+  "fail_rate_real": {
+   "none": 0.07839446870451236,
+   "Center": 0.23638670548277535,
+   "Donut": 0.2912367782629791,
+   "Edge-Loc": 0.24227656477438136,
+   "Edge-Ring": 0.2904735565259583,
+   "Loc": 0.24180203784570597,
+   "Near-full": 0.8314605205362045,
+   "Random": 0.46370440442718514,
+   "Scratch": 0.20972745215791358
+  },
+  "fail_rate_synthetic": {
+   "none": 0.012901785714285716,
+   "Center": 0.07693877551020409,
+   "Donut": 0.15729591836734694,
+   "Edge-Loc": 0.04467474489795919,
+   "Edge-Ring": 0.14581632653061224,
+   "Loc": 0.031020408163265303,
+   "Near-full": 0.5978698979591838,
+   "Random": 0.10533163265306122,
+   "Scratch": 0.026422193877551018
+  }
+ },
+ "mvtec": {
+  "grid": {
+   "padim_lite": {
+    "image_auroc": 0.7067669172932332,
+    "pixel_auroc": 0.6915335956127031
+   },
+   "patchcore_resnet18": {
+    "image_auroc": 0.8437761069340017,
+    "pixel_auroc": 0.9462313795517177,
+    "n_train": 264,
+    "n_test": 78
+   }
+  },
+  "tile": {
+   "padim_lite": {
+    "image_auroc": 0.7344877344877345,
+    "pixel_auroc": 0.5815893376078487
+   },
+   "patchcore_resnet18": {
+    "image_auroc": 0.9816017316017316,
+    "pixel_auroc": 0.9224035787646137,
+    "n_train": 230,
+    "n_test": 117
+   }
+  },
+  "leather": {
+   "padim_lite": {
+    "image_auroc": 0.9395380434782608,
+    "pixel_auroc": 0.9747033226482245
+   },
+   "patchcore_resnet18": {
+    "image_auroc": 1.0,
+    "pixel_auroc": 0.9879253637085774,
+    "n_train": 245,
+    "n_test": 124
+   }
+  }
+ }
+}

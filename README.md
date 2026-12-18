@@ -124,16 +124,24 @@ con.sql("""
 
 ## Real datasets
 
-The pipeline runs on synthetic data, so every result can be checked against ground truth.
-Loaders for the public datasets are included for comparison runs:
+The pipeline runs on synthetic data so every result can be checked against ground truth.
+`nandlake-real` checks the same methods on public real data
+([details and download links](docs/real-datasets.md)):
 
-| Dataset | Loader | Used for |
-|---------|--------|----------|
-| WM-811K wafer maps | `nandlake.yield_intel.wafermaps.load_wm811k` | wafer-map classifier |
-| UCI SECOM | `nandlake.yield_intel.failure_model.load_secom` / `secom_baseline` | fail prediction on real fab sensor data |
-| MVTec AD | `nandlake.defects.images.load_mvtec` | defect segmentation |
+| Dataset | Result | What it shows |
+|---------|--------|---------------|
+| MixedWM38 wafer maps (8k single-pattern maps) | macro-F1 0.98 trained on real maps; 0.27 trained on synthetic maps only | the features work on real maps; the generator needs calibrating to real background fallout and pattern sizes |
+| UCI SECOM fab sensors | ROC-AUC 0.70 shuffled 5-fold; 0.59 time-ordered holdout | process drift: validation must respect time order |
+| MVTec AD textures (grid, tile, leather) | PatchCore + pretrained ResNet-18: image AUROC 0.84 / 0.98 / 1.00 | the hand-crafted model suits aligned NAND arrays only; real images need pretrained features |
 
-Download them yourself; their licences do not allow redistribution here.
+```bash
+pip install -e ".[all,cnn]"
+nandlake-real --secom data/real/secom --mixedwm38 data/real/Wafer_Map_Datasets.npz \
+              --mvtec data/real/mvtec --weights data/real/resnet18.safetensors
+```
+
+Loaders also exist for WM-811K (`load_wm811k`, Kaggle pickle). The datasets are not
+redistributed here.
 
 ## What is in the data
 
@@ -170,6 +178,7 @@ src/nandlake/
   copilot/                   toolkit, investigator, Claude layer, MCP, KB  (Module 5)
   mlops/                     MLflow lifecycle and promotion                (Module 6)
   run_modules.py             runs Modules 2-6 end to end
+  real_data.py               the same methods on SECOM, MixedWM38 and MVTec AD
   site/                      charts and the demo page
 notebooks/databricks/        Unity Catalog versions (01 lakehouse, 02 Modules 2-6)
 site/                        built demo page, deployed to GitHub Pages

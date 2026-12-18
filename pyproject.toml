@@ -26,6 +26,7 @@ dependencies = [
 mlops = ["mlflow>=3.0"]
 copilot = ["anthropic>=2.20", "mcp>=2.0"]
 site = ["matplotlib>=3.8"]
+cnn = ["torch>=2.2", "timm>=1.0", "safetensors>=0.4", "pillow>=10"]
 all = ["mlflow>=3.0", "anthropic>=2.20", "mcp>=2.0", "matplotlib>=3.8", "pillow>=10"]
 dev = ["pytest>=8", "ruff>=0.5", "mlflow>=3.0", "mcp>=2.0", "matplotlib>=3.8"]
 
@@ -36,6 +37,7 @@ nandlake-run = "nandlake.run_modules:main"
 nandlake-fa = "nandlake.copilot.cli:main"
 nandlake-mcp = "nandlake.copilot.mcp_server:main"
 nandlake-site = "nandlake.site.build:main"
+nandlake-real = "nandlake.real_data:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nandlake"]
