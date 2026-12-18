@@ -44,7 +44,10 @@ from nandlake.run_modules import run_all  # noqa: E402
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.ml")
 spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.ml.results")
-OUT = f"/Volumes/{CATALOG}/ml/results"
+VOLUME_OUT = f"/Volumes/{CATALOG}/ml/results"
+# Volumes do not support the random writes that .npz (zip) files need, so the run writes to
+# local disk and the finished results are copied to the volume afterwards.
+OUT = "/tmp/nandlake_results"
 
 user = spark.sql("SELECT current_user()").first()[0]
 lifecycle = None
@@ -55,7 +58,7 @@ if REGISTER:
         experiment=f"/Users/{user}/nand-intelligence",
         name_prefix=f"{CATALOG}.ml",
     )
-print("repo:", repo_root, "| results:", OUT)
+print("repo:", repo_root, "| results:", VOLUME_OUT)
 
 # COMMAND ----------
 
@@ -63,8 +66,12 @@ print("repo:", repo_root, "| results:", OUT)
 
 # COMMAND ----------
 
+import shutil  # noqa: E402
+
+shutil.rmtree(OUT, ignore_errors=True)
 res = run_all(SparkSource(spark, CATALOG), OUT, lifecycle)
-print(f"Done in {res['runtime_s']} s")
+shutil.copytree(OUT, VOLUME_OUT, dirs_exist_ok=True)
+print(f"Done in {res['runtime_s']} s; results copied to {VOLUME_OUT}")
 
 # COMMAND ----------
 
