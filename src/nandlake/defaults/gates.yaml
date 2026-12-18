@@ -1,0 +1,36 @@
+# Evaluation gates: a model version is only registered if every gate passes, and only
+# promoted to champion if its primary metric is at least the champion's minus tolerance.
+
+wafer_classifier:
+  primary_metric: macro_f1
+  tolerance: 0.01
+  gates:
+    macro_f1: 0.70
+    accuracy: 0.70
+
+failure_model:
+  primary_metric: capture_top5pct
+  tolerance: 0.02
+  gates:
+    roc_auc: 0.85
+    capture_top5pct: 0.50
+    # Must beat the margin-to-limit heuristic on precision-recall.
+    pr_auc:
+      min_vs: baseline_pr_auc
+      margin: 0.0
+
+risk_model:
+  primary_metric: roc_auc
+  tolerance: 0.01
+  gates:
+    roc_auc: 0.80
+    pr_auc: 0.40
+
+defect_segmentation:
+  primary_metric: mean_iou
+  tolerance: 0.02
+  gates:
+    image_auroc: 0.95
+    pixel_auroc: 0.95
+    mean_iou: 0.50
+    retrieval_precision_at_5: 0.85

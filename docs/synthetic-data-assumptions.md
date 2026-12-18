@@ -94,3 +94,31 @@ evaluation code does.
 * No trim, redundancy repair or soft binning; one test program version.
 * Measurements are independent Gaussian noise around a linear response to severity.
 * Field failure is a single Bernoulli draw, with no time-to-failure distribution yet.
+
+## Inspection images (Module 4)
+
+Optical inspection images are not part of the ATE data, so `nandlake.defects.images`
+synthesises them for the dies that actually failed WS1 for gross defects (bin 2), plus good
+reference dies:
+
+* A 64 x 64 grey-level line/space array (8-pixel period) with illumination drift and
+  sensor noise stands in for an aligned NAND array image.
+* Five defect types (particle, scratch, bridge, missing pattern, stain) each have an exact
+  pixel mask.
+* The defect type is drawn from a table keyed by the wafer's spatial signature (for example
+  `Scratch` wafers mostly give scratches, `Center` wafers stains and particles). This is an
+  assumption, chosen so that similar-defect search links back to genealogy.
+* The anomaly model trains on half of the good images only. Defect labels and masks are
+  used for evaluation, never for training.
+
+Real images (MVTec AD) can replace the synthetic set through `load_mvtec`.
+
+## Counterfactual test outcomes (Module 3)
+
+To score a policy that skips WS2 and FT endurance on low-risk dies, the simulator needs to
+know what each skipped test *would* have found. Observed results are used wherever the
+real flow ran the test. Where it did not (for example FT on a die that already failed
+WS2), the outcome is simulated from the die's latent severities with the generator's own
+measurement model. Field quality is the expected number of field failures, the sum of each
+shipped die's latent failure probability. Both steps rely on the data being synthetic; on
+real data the same analysis would need a holdout period in which every die is fully tested.

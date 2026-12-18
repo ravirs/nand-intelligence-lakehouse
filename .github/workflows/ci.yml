@@ -24,3 +24,4 @@ jobs:
         run: |
           nandlake-generate --out data --lots 2 --wafers-per-lot 3
           nandlake-pipeline --landing data/landing --lakehouse data/lakehouse
+          nandlake-run --lakehouse data/lakehouse --out data/results --no-mlflow

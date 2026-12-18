@@ -17,14 +17,25 @@ dependencies = [
   "pyyaml>=6",
   "deltalake>=0.18",
   "duckdb>=1.0",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "xgboost>=2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+mlops = ["mlflow>=3.0"]
+copilot = ["anthropic>=2.20", "mcp>=2.0"]
+site = ["matplotlib>=3.8"]
+all = ["mlflow>=3.0", "anthropic>=2.20", "mcp>=2.0", "matplotlib>=3.8", "pillow>=10"]
+dev = ["pytest>=8", "ruff>=0.5", "mlflow>=3.0", "mcp>=2.0", "matplotlib>=3.8"]
 
 [project.scripts]
 nandlake-generate = "nandlake.generator.run:main"
 nandlake-pipeline = "nandlake.lakehouse.pipeline:main"
+nandlake-run = "nandlake.run_modules:main"
+nandlake-fa = "nandlake.copilot.cli:main"
+nandlake-mcp = "nandlake.copilot.mcp_server:main"
+nandlake-site = "nandlake.site.build:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nandlake"]
@@ -36,6 +47,10 @@ extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# The demo page is mostly prose and HTML.
+"src/nandlake/site/build.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

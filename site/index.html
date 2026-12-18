@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NAND Intelligence Lakehouse</title><meta name="description" content="AI-powered NAND test, yield and failure analytics on synthetic and open semiconductor data.">
+<style>
+:root{color-scheme:light;--bg:#ffffff;--card:#f7f7f5;--text:#191919;--text2:#5c5c5c;--line:#e4e4e0;
+--accent:#257de0;--good:#008a17;--warn:#b26b00}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141414;--card:#1f1f1f;--text:#efefef;
+--text2:#a5a5a5;--line:#333;--accent:#338ced;--good:#0aac23;--warn:#d28e05}
+ figure img{background:#fff;border-radius:6px}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
+font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:2.2rem;line-height:1.2;margin:0 0 8px}h2{margin:56px 0 8px;font-size:1.5rem}
+h3{margin:28px 0 6px}.lede{font-size:1.15rem;color:var(--text2);max-width:760px}
+.note{border-left:3px solid var(--warn);padding:8px 14px;background:var(--card);color:var(--text2);margin:20px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:24px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile .v{font-size:1.8rem;font-weight:700}.tile .k{color:var(--text2);font-size:.9rem}
+figure{margin:20px 0}figure img{width:100%;height:auto}figcaption{color:var(--text2);font-size:.9rem}
+table{border-collapse:collapse;width:100%;font-size:.92rem;margin:12px 0}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}th{color:var(--text2);font-weight:600}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.pass{color:var(--good);font-weight:600}.fail{color:var(--warn);font-weight:600}
+.report{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 22px 12px;font-size:.95rem}
+.cite{font-size:.78rem;background:var(--accent);color:#fff;border-radius:4px;padding:0 4px;margin-left:2px}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}
+nav a{color:var(--accent);margin-right:14px;text-decoration:none}a{color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+</style></head><body><main>
+<nav><a href="https://github.com/ravirs/nand-intelligence-lakehouse">GitHub repo</a><a href="#lakehouse">Lakehouse</a><a href="#yield">Yield</a>
+<a href="#adaptive">Adaptive test</a><a href="#defects">Defects</a><a href="#copilot">FA copilot</a><a href="#mlops">MLOps</a></nav>
+<h1>NAND Intelligence Lakehouse</h1>
+<p class="lede">A public reference implementation of AI-powered semiconductor test, yield and failure analytics:
+a Delta lakehouse of synthetic NAND test data, models for wafer maps, escapes and defects, an adaptive test
+simulator, an evidence-based failure-analysis copilot, and an MLflow model lifecycle. Everything here was
+produced by one run of <code>nandlake-run</code> on the default synthetic fab.</p>
+<p class="note">All NAND data is synthetic, generated with documented assumptions and planted root causes so
+every model can be checked against ground truth. It is not real electrical test data and does not describe any
+real product or company. See the <a href="https://github.com/ravirs/nand-intelligence-lakehouse/blob/main/docs/synthetic-data-assumptions.md">assumptions</a>.</p>
+<div class="tiles"><div class="tile"><div class="v">0.81</div><div class="k">wafer-map macro-F1 (9 classes, trained only on synthetic maps)</div></div><div class="tile"><div class="v">68%</div><div class="k">field failures caught by screening the riskiest 5% (heuristic: 58%)</div></div><div class="tile"><div class="v">12%</div><div class="k">test time saved for +145 DPPM (random skipping: +3629)</div></div><div class="tile"><div class="v">0.997</div><div class="k">defect detection image AUROC, no defect labels used</div></div><div class="tile"><div class="v">0.99</div><div class="k">similar-defect retrieval precision@5</div></div><div class="tile"><div class="v">94%</div><div class="k">FA copilot&#x27;s top hypothesis matches the true mechanism</div></div></div>
+
+<h2 id="lakehouse">1. Test data lakehouse</h2>
+<p>20 lots, 500 wafers, 196,000 dies and 2.5 million ATE rows across wafer sort (WS1), post-bake sort (WS2) and
+final test (FT), with retests, tester artefacts and corrupt raw values. Bronze keeps raw files with lineage, silver
+types, de-duplicates and quarantines, gold holds per-die results, a wide feature table, genealogy
+(lot → wafer → die → package with process tools) and yield tables. The same design runs locally on delta-rs and
+DuckDB and on Databricks with Auto Loader and Unity Catalog.</p>
+
+<h2 id="yield">2. Yield intelligence</h2>
+<figure><img src="assets/wafer_maps.png" alt="Wafer maps by spatial signature"><figcaption>An XGBoost classifier
+on 50 hand-built wafer-map features (region densities, radial and angular profiles, line projections, cluster
+geometry), trained only on synthetic maps and scored on the 500 lakehouse wafers: accuracy
+81%, macro-F1 0.81. The same extractor accepts WM-811K maps.</figcaption></figure>
+<div class="grid2">
+<figure><img src="assets/commonality.png" alt="Commonality ratios"><figcaption>Commonality analysis tests
+every factor against every fail bin and surfaces both planted causes: the drifting etch chamber and the
+miscalibrated tester.</figcaption></figure>
+<figure><img src="assets/radial_by_etch.png" alt="Yield by radius and etch chamber"><figcaption>The radial profile
+points at the mechanism: ETCH-C loses yield only at the wafer edge.</figcaption></figure></div>
+<table><tr><th>Factor</th><th>Worst level</th><th>Bin</th><th>Fail rate</th><th>Others</th><th>p-value</th></tr><tr><td>etch_chamber</td><td>ETCH-C</td><td>RETENTION_DISTURB</td><td class=num>16.4%</td><td class=num>1.6%</td><td class=num>5.8e-71</td></tr><tr><td>ws1_tester_id</td><td>ATE-07</td><td>LEAKAGE</td><td class=num>2.8%</td><td class=num>0.2%</td><td class=num>0.0e+00</td></tr><tr><td>litho_tool</td><td>LITH-02</td><td>RETENTION_DISTURB</td><td class=num>7.6%</td><td class=num>5.6%</td><td class=num>3.0e-01</td></tr><tr><td>depo_tool</td><td>DEPO-01</td><td>OPEN_SHORT</td><td class=num>5.7%</td><td class=num>5.0%</td><td class=num>1.6e-01</td></tr><tr><td>product</td><td>TLC-512Gb</td><td>OPEN_SHORT</td><td class=num>5.5%</td><td class=num>5.2%</td><td class=num>9.2e-01</td></tr></table>
+<figure><img src="assets/escape_capture.png" alt="Escape capture curve"><figcaption>Field-failure prediction for
+shipped dies, held-out lots: ROC-AUC 0.919, PR-AUC 0.073
+against 0.047 for the margin-to-limit heuristic. Top features: etch_chamber=ETCH-C, ws2_retention_rber, etch_chamber=ETCH-B, ws1_vt_sigma, ws2_read_disturb_rber.</figcaption></figure>
+
+<h2 id="adaptive">3. Adaptive testing</h2>
+<figure><img src="assets/adaptive_frontier.png" alt="Adaptive test frontier"><figcaption>A risk model that sees only
+WS1 data (ROC-AUC 0.877) decides which dies can skip the bake insertion and
+FT cycling. With a budget of +150 DPPM over the 2375 DPPM baseline, the chosen
+operating point skips 15% of dies and saves 11.6% of test time. Skipping the
+same number of dies at random would add 3629 DPPM. Outcomes of tests the real flow never
+ran are simulated from the latent die physics, which only synthetic data allows.</figcaption></figure>
+
+<h2 id="defects">4. Defect intelligence</h2>
+<figure><img src="assets/defect_gallery.png" alt="Defect segmentation examples"><figcaption>A PaDiM-style model fitted
+on good images only (per-pixel filter-bank statistics, Mahalanobis anomaly map): image AUROC 0.997,
+pixel AUROC 0.987, mean IoU 0.72. Region embeddings (shape, contrast,
+orientation histograms) feed a cosine nearest-neighbour index with precision@5 of
+0.99 on defect type. MVTec AD categories load into the same pipeline.</figcaption></figure>
+
+<h2 id="copilot">5. FA copilot</h2>
+<p>The copilot gathers evidence first (SQL over gold tables, die and wafer profiles, commonality, knowledge-base
+retrieval, similar defects), numbers it, scores mechanisms by independent support, and cites evidence ids in every
+claim. Over 236 failing dies its top hypothesis matched the true mechanism 94% of
+the time. The same tools are served over MCP (<code>nandlake-mcp</code>), and an optional Claude layer writes the
+narrative or runs a tool-use loop for free-form questions. The reports below are the rule-based version.</p>
+<h3>A die that failed post-bake retention: <code>L260004-W02-X25Y08</code></h3><div class="report"><h3>FA investigation: L260004-W02-X25Y08</h3>
+<p>Target type: die. Evidence items: 4.</p>
+<h4>Most likely mechanism</h4>
+<p><strong>retention</strong> (score 7), supported by E1, E2, E3, E4.</p>
+<ul>
+<li>fails RETENTION_RBER at WS2 (-3.5224 log10 against limit -3.9) <span class="cite">E1</span></li>
+<li>die sits at the wafer edge, where this wafer loses most yield <span class="cite">E2</span></li>
+<li>etch_chamber ETCH-C shows 10.1x the RETENTION_DISTURB rate of other levels (p=5.8e-71) <span class="cite">E3</span></li>
+</ul>
+<h4>Recommended next steps</h4>
+<p>From <em>Data retention failure (charge loss) / Investigation steps</em> <span class="cite">E4</span>:</p>
+<ol>
+<li>Compare RETENTION_RBER fail rate by etch chamber and by oxidation tool (commonality).</li>
+<li>Plot fail rate against die radius. Edge-weighted loss points to a chamber uniformity problem.</li>
+<li>Check whether marginal dies (just inside the limit) shipped from the suspect chamber; they carry the highest field risk.</li>
+<li>Physical FA: cross-section of the tunnel oxide (TEM) on failing and passing dies from the same wafer.</li>
+</ol>
+<p>From <em>Data retention failure (charge loss) / Containment</em> <span class="cite">E4</span>:</p>
+<p>Tighten the WS2 retention limit or add a second bake for lots from the suspect chamber; hold shipped units from those lots for extra screening.</p>
+<h4>Evidence</h4>
+<ul>
+<li><strong>E1</strong> die_profile: Die profile L260004-W02-X25Y08</li>
+<li><strong>E2</strong> wafer_summary: Wafer L260004-W02</li>
+<li><strong>E3</strong> commonality: Commonality scan (all lots)</li>
+<li><strong>E4</strong> knowledge: Knowledge: retention</li>
+</ul></div><h3>The worst lot: <code>L260017</code></h3><div class="report"><h3>FA investigation: L260017</h3>
+<p>Target type: lot. Evidence items: 4.</p>
+<h4>Most likely mechanism</h4>
+<p><strong>retention</strong> (score 4), supported by E1, E2, E3.</p>
+<ul>
+<li>bin RETENTION_DISTURB is 9.4% of dies against 6.1% on other lots <span class="cite">E1</span></li>
+<li>etch_chamber ETCH-C shows 9.0x the RETENTION_DISTURB rate of other levels (p=1.1e-04) <span class="cite">E2</span></li>
+</ul>
+<h4>Other candidates</h4>
+<ul>
+<li><strong>slow_program</strong> (score 2): bin BIT_ERROR is 2.2% of dies against 0.7% on other lots <span class="cite">E1</span></li>
+<li><strong>gross_defect</strong> (score 2): ws1_tester_id ATE-06 shows 7.5x the OPEN_SHORT rate of other levels (p=4.1e-193) <span class="cite">E2</span></li>
+</ul>
+<h4>Recommended next steps</h4>
+<p>From <em>Data retention failure (charge loss) / Investigation steps</em> <span class="cite">E3</span>:</p>
+<ol>
+<li>Compare RETENTION_RBER fail rate by etch chamber and by oxidation tool (commonality).</li>
+<li>Plot fail rate against die radius. Edge-weighted loss points to a chamber uniformity problem.</li>
+<li>Check whether marginal dies (just inside the limit) shipped from the suspect chamber; they carry the highest field risk.</li>
+<li>Physical FA: cross-section of the tunnel oxide (TEM) on failing and passing dies from the same wafer.</li>
+</ol>
+<p>From <em>Data retention failure (charge loss) / Containment</em> <span class="cite">E3</span>:</p>
+<p>Tighten the WS2 retention limit or add a second bake for lots from the suspect chamber; hold shipped units from those lots for extra screening.</p>
+<h4>Evidence</h4>
+<ul>
+<li><strong>E1</strong> lot_summary: Lot L260017</li>
+<li><strong>E2</strong> commonality: Commonality scan (L260017)</li>
+<li><strong>E3</strong> knowledge: Knowledge: retention</li>
+<li><strong>E4</strong> knowledge: Knowledge: slow_program</li>
+</ul></div>
+
+<h2 id="mlops">6. Enterprise MLOps</h2>
+<p>Every model is trained inside an MLflow run, checked against evaluation gates, registered only if it passes, and
+promoted to the <code>champion</code> alias only if it is at least as good as the current champion. On Databricks the
+registry is Unity Catalog.</p>
+<table><tr><th>Model</th><th>Gates</th><th>Checks</th><th>Registry</th></tr><tr><td>wafer_classifier</td><td><span class="pass">pass</span></td><td>macro_f1 0.813 ≥ 0.700, accuracy 0.808 ≥ 0.700</td><td>champion</td></tr><tr><td>failure_model</td><td><span class="pass">pass</span></td><td>roc_auc 0.919 ≥ 0.850, capture_top5pct 0.682 ≥ 0.500, pr_auc 0.073 ≥ 0.047</td><td>champion</td></tr><tr><td>risk_model</td><td><span class="pass">pass</span></td><td>roc_auc 0.877 ≥ 0.800, pr_auc 0.613 ≥ 0.400</td><td>champion</td></tr><tr><td>defect_segmentation</td><td><span class="pass">pass</span></td><td>image_auroc 0.997 ≥ 0.950, pixel_auroc 0.987 ≥ 0.950, mean_iou 0.719 ≥ 0.500, retrieval_precision_at_5 0.985 ≥ 0.850</td><td>not promoted</td></tr></table>
+
+<h2>Run it yourself</h2>
+<pre>pip install -e ".[all]"
+nandlake-generate --out data
+nandlake-pipeline --landing data/landing --lakehouse data/lakehouse
+nandlake-run --lakehouse data/lakehouse --out data/results
+nandlake-fa L260004                       # investigate a lot
+nandlake-site --results data/results --out site</pre>
+<p>Source and Databricks notebooks: <a href="https://github.com/ravirs/nand-intelligence-lakehouse">https://github.com/ravirs/nand-intelligence-lakehouse</a>. Full pipeline runtime for Modules 2 to 6:
+53 s on a laptop-class CPU.</p>
+</main></body></html>
