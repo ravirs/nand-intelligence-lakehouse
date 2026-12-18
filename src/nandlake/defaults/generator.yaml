@@ -1,0 +1,55 @@
+# Synthetic NAND manufacturing + ATE generator configuration.
+# Every number here is an assumption, not a measurement. See docs/synthetic-data-assumptions.md.
+
+seed: 42
+start_date: "2026-01-05"
+
+fab:
+  n_lots: 20
+  wafers_per_lot: 25
+  products:
+    - name: TLC-512Gb
+      weight: 0.6
+      dies_per_package: 4
+    - name: QLC-1Tb
+      weight: 0.4
+      dies_per_package: 8
+  process_tools:
+    litho: [LITH-01, LITH-02, LITH-03]
+    etch: [ETCH-A, ETCH-B, ETCH-C]
+    depo: [DEPO-01, DEPO-02]
+  # The etch chamber with a slow drift that weakens tunnel oxide near the wafer edge.
+  drifting_etch_chamber: ETCH-C
+  # Fraction of lots that went through a bad anneal step (raises wear-out susceptibility).
+  anneal_excursion_lot_rate: 0.10
+
+wafer:
+  diameter_mm: 300
+  edge_exclusion_mm: 3
+  die_width_mm: 11.0
+  die_height_mm: 14.0
+  # Spatial signature prior. Names follow WM-811K classes so Module 2 can bridge to that dataset.
+  signature_weights:
+    none: 0.50
+    Edge-Ring: 0.12
+    Edge-Loc: 0.08
+    Center: 0.09
+    Loc: 0.08
+    Scratch: 0.05
+    Donut: 0.04
+    Random: 0.03
+    Near-full: 0.01
+
+ate:
+  testers: [ATE-01, ATE-02, ATE-03, ATE-04, ATE-05, ATE-06, ATE-07, ATE-08]
+  sites_per_touchdown: 8
+  # A tester with a small calibration offset on standby current. It causes overkill, not real failures.
+  offset_tester: ATE-07
+  offset_tester_icc_shift_ua: 4.0
+  retest_on_fail_rate: 0.6   # share of failing WS1 dies that are retested once
+  corrupt_value_rate: 0.0005  # raw-file noise that silver must quarantine
+  test_program_version: NANDTP-3.4.1
+
+reliability:
+  # Probability scale for latent field failures among shipped dies.
+  field_fail_base_logit: -10.0

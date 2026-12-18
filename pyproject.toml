@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nandlake"
+version = "0.1.0"
+description = "NAND Intelligence Lakehouse: AI-powered semiconductor test, yield and failure analytics on synthetic and open data"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.1",
+  "pyarrow>=15",
+  "pydantic>=2.5",
+  "pyyaml>=6",
+  "deltalake>=0.18",
+  "duckdb>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+nandlake-generate = "nandlake.generator.run:main"
+nandlake-pipeline = "nandlake.lakehouse.pipeline:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nandlake"]
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests"]
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
