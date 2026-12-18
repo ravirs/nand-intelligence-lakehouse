@@ -70,7 +70,11 @@ import shutil  # noqa: E402
 
 shutil.rmtree(OUT, ignore_errors=True)
 res = run_all(SparkSource(spark, CATALOG), OUT, lifecycle)
-shutil.copytree(OUT, VOLUME_OUT, dirs_exist_ok=True)
+for dirpath, _, files in os.walk(OUT):  # plain copies: volumes do not support chmod/utime
+    target = os.path.join(VOLUME_OUT, os.path.relpath(dirpath, OUT))
+    os.makedirs(target, exist_ok=True)
+    for f in files:
+        shutil.copyfile(os.path.join(dirpath, f), os.path.join(target, f))
 print(f"Done in {res['runtime_s']} s; results copied to {VOLUME_OUT}")
 
 # COMMAND ----------
