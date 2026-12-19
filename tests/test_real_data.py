@@ -48,3 +48,27 @@ def test_secom_report_two_validations(tmp_path):
     assert r["runs"] == n
     assert r["shuffled_5fold"]["roc_auc"] > 0.8
     json.dumps(r)
+
+
+def test_calibrated_profile_matches_target_background():
+    target = wm.MapProfile(
+        bg_clean=(0.06, 0.10),
+        bg_pattern=(0.15, 0.20),
+        gain=(0.6, 0.8),
+        random_rate=(0.3, 0.4),
+        near_full=(0.8, 0.9),
+        scale={"Loc": 1.5},
+        donut_r=0.3,
+    )
+    maps, labels = wm.synth_maps(25, seed=2, profile=target)
+    est = wm.calibrate_profile(maps, labels)
+    assert target.bg_clean[0] - 0.02 < np.mean(est.bg_clean) < target.bg_clean[1] + 0.02
+    assert abs(est.donut_r - 0.3) < 0.12
+    assert est.near_full[0] > 0.7
+
+
+def test_default_synth_maps_unchanged_by_profile_support():
+    a, _ = wm.synth_maps(3, seed=4)
+    b, _ = wm.synth_maps(3, seed=4, profile=None)
+    assert all((x == y).all() for x, y in zip(a, b, strict=True))
+    assert a[0].shape == (20, 26)

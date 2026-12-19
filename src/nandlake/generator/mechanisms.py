@@ -29,8 +29,13 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-x))
 
 
-def signature_field(name: str, grid: pd.DataFrame, rng: np.random.Generator) -> np.ndarray:
-    """Defect intensity in [0, 1] for each die of a wafer with the given spatial signature."""
+def signature_field(
+    name: str, grid: pd.DataFrame, rng: np.random.Generator, scale: float = 1.0
+) -> np.ndarray:
+    """Defect intensity in [0, 1] for each die of a wafer with the given spatial signature.
+
+    ``scale`` widens (> 1) or narrows the pattern; 1.0 is the generator's default physics.
+    """
     r = grid.r_norm.to_numpy()
     th = grid.theta.to_numpy()
     x = grid.x_mm.to_numpy() / grid.x_mm.abs().max()
@@ -39,19 +44,19 @@ def signature_field(name: str, grid: pd.DataFrame, rng: np.random.Generator) -> 
     if name == "none":
         return np.zeros(n)
     if name == "Edge-Ring":
-        return _sigmoid((r - 0.86) / 0.035)
+        return _sigmoid((r - (1 - 0.14 * scale)) / 0.035)
     if name == "Edge-Loc":
         th0 = rng.uniform(-np.pi, np.pi)
         dth = np.angle(np.exp(1j * (th - th0)))
-        return _sigmoid((r - 0.78) / 0.05) * np.exp(-((dth / 0.45) ** 2))
+        return _sigmoid((r - 0.78) / 0.05) * np.exp(-((dth / (0.45 * scale)) ** 2))
     if name == "Center":
-        return np.exp(-((r / rng.uniform(0.22, 0.32)) ** 2))
+        return np.exp(-((r / (scale * rng.uniform(0.22, 0.32))) ** 2))
     if name == "Donut":
-        return np.exp(-(((r - rng.uniform(0.45, 0.6)) / 0.09) ** 2))
+        return np.exp(-(((r - rng.uniform(0.45, 0.6)) / (0.09 * scale)) ** 2))
     if name == "Loc":
         rr, tt = rng.uniform(0.2, 0.7), rng.uniform(-np.pi, np.pi)
         bx, by = rr * np.cos(tt), rr * np.sin(tt)
-        return np.exp(-(((x - bx) ** 2 + (y - by) ** 2) / (2 * 0.11**2)))
+        return np.exp(-(((x - bx) ** 2 + (y - by) ** 2) / (2 * (0.11 * scale) ** 2)))
     if name == "Scratch":
         # A short arc-free line segment: distance from each die to the segment.
         p0 = rng.uniform(-0.6, 0.6, size=2)
@@ -61,7 +66,7 @@ def signature_field(name: str, grid: pd.DataFrame, rng: np.random.Generator) -> 
         rel = np.stack([x - p0[0], y - p0[1]], axis=1)
         t = np.clip(rel @ d, 0, length)
         dist = np.linalg.norm(rel - np.outer(t, d), axis=1)
-        return (dist < 0.035).astype(float)
+        return (dist < 0.035 * scale).astype(float)
     if name == "Random":
         return (rng.random(n) < 0.12).astype(float)
     if name == "Near-full":

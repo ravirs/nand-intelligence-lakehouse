@@ -17,6 +17,8 @@ signatures live only in ``labels.wafer_truth``.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import numpy as np
 import pandas as pd
 from scipy import ndimage
@@ -48,26 +50,137 @@ def maps_from_dies(dies: pd.DataFrame, fail_col: str = "ws1_fail") -> dict[str, 
     }
 
 
+@dataclass
+class MapProfile:
+    """Fab-level statistics that shape synthetic training maps.
+
+    ``calibrate_profile`` estimates every field from summary statistics of real labelled
+    maps (fail rates by class and radius), so synthetic maps can match a real fab's
+    background fallout, pattern strength and pattern size without copying any real map.
+    """
+
+    bg_clean: tuple[float, float]  # fail-rate range on wafers with no pattern
+    bg_pattern: tuple[float, float]  # background fail rate around a pattern
+    gain: tuple[float, float]  # fail probability added at the centre of a pattern
+    random_rate: tuple[float, float]  # extra fail fraction on Random wafers
+    near_full: tuple[float, float]  # fail rate on Near-full wafers
+    scale: dict[str, float] = field(default_factory=dict)  # pattern width per class
+    donut_r: float = 0.52  # radius of the Donut ring, as a fraction of the wafer radius
+    die_mm: float = 5.8  # square die pitch; 5.8 mm gives about 2,000 dies per wafer
+
+
 def synth_maps(
-    n_per_class: int, cfg: GeneratorConfig | None = None, seed: int = 0
+    n_per_class: int, cfg: GeneratorConfig | None = None, seed: int = 0, profile: MapProfile | None = None
 ) -> tuple[list[np.ndarray], list[str]]:
-    """Balanced synthetic training maps with background noise similar to real WS1 fallout."""
+    """Balanced synthetic training maps.
+
+    Without ``profile`` the maps follow this repo's generator (low WS1 background fallout).
+    With a ``MapProfile`` from ``calibrate_profile`` they follow a real fab's statistics.
+    """
     cfg = cfg or load_default_config()
     rng = np.random.default_rng(seed)
-    grid = die_grid(cfg.wafer)
+    wafer = cfg.wafer
+    if profile is not None:
+        wafer = wafer.model_copy(update={"die_width_mm": profile.die_mm, "die_height_mm": profile.die_mm})
+    grid = die_grid(wafer)
     shape = grid_shape(grid)
+    gx, gy = grid.die_x.to_numpy(), grid.die_y.to_numpy()
     maps, labels = [], []
     for cls in CLASSES:
         for _ in range(n_per_class):
-            field = signature_field(cls, grid, rng)
-            p = rng.uniform(0.003, 0.012) + rng.uniform(0.6, 0.95) * field
-            p += rng.uniform(0.0, 0.02) * (rng.random(len(grid)) < 0.3)  # parametric fallout
-            if rng.random() < 0.3:  # mild litho edge fallout seen on real WS1 maps of any class
-                p += rng.uniform(0.02, 0.08) * grid.r_norm.to_numpy() ** 6
+            if profile is None:
+                fld = signature_field(cls, grid, rng)
+                p = rng.uniform(0.003, 0.012) + rng.uniform(0.6, 0.95) * fld
+                p += rng.uniform(0.0, 0.02) * (rng.random(len(grid)) < 0.3)  # parametric fallout
+                if rng.random() < 0.3:  # mild litho edge fallout seen on real WS1 maps of any class
+                    p += rng.uniform(0.02, 0.08) * grid.r_norm.to_numpy() ** 6
+            else:
+                p = _profiled_p(cls, grid, rng, profile)
             fail = rng.random(len(grid)) < np.clip(p, 0, 1)
-            maps.append(to_map(grid.die_x.to_numpy(), grid.die_y.to_numpy(), fail, shape))
+            maps.append(to_map(gx, gy, fail, shape))
             labels.append(cls)
     return maps, labels
+
+
+def _profiled_p(cls: str, grid: pd.DataFrame, rng: np.random.Generator, pr: MapProfile) -> np.ndarray:
+    n = len(grid)
+    if cls == "none":
+        return np.full(n, rng.uniform(*pr.bg_clean))
+    bg = rng.uniform(*pr.bg_pattern)
+    if cls == "Near-full":
+        return np.clip(rng.uniform(*pr.near_full) + rng.normal(0, 0.05, n), 0, 1)
+    if cls == "Random":
+        return np.full(n, bg + (1 - bg) * rng.uniform(*pr.random_rate))
+    fld = _pattern_field(cls, grid, rng, pr.scale.get(cls, 1.0), pr.donut_r)
+    return bg + (1 - bg) * rng.uniform(*pr.gain) * fld
+
+
+def _pattern_field(cls, grid, rng, scale, donut_r):
+    if cls == "Donut":  # ring radius from the profile instead of the generator's default
+        r = grid.r_norm.to_numpy()
+        return np.exp(-(((r - rng.uniform(donut_r - 0.05, donut_r + 0.05)) / (0.09 * scale)) ** 2))
+    return signature_field(cls, grid, rng, scale=scale)
+
+
+def _ring_rates(m: np.ndarray, rings: int = 5) -> np.ndarray:
+    valid, r, *_ = _coords(m)
+    f = (m == 2) & valid
+    ring = np.minimum((r * rings).astype(int), rings - 1)
+    out = [f[valid & (ring == k)].mean() if (valid & (ring == k)).any() else np.nan for k in range(rings)]
+    return np.array(out + [f[valid].mean()])
+
+
+def calibrate_profile(maps: list[np.ndarray], labels: list[str], seed: int = 0) -> MapProfile:
+    """Estimate a ``MapProfile`` from labelled real maps, using summary statistics only.
+
+    * clean background: 10th to 90th percentile of fail rate on 'none' wafers
+    * pattern background: per-map lowest ring fail rate on pattern wafers
+    * gain: centre-ring fail rate of Center wafers above that background
+    * Random and Near-full rates: their overall fail rates
+    * width scale per class: ratio of the real excess fail area to the synthetic one
+    """
+    stats: dict[str, np.ndarray] = {}
+    for c in CLASSES:
+        ms = [m for m, lab in zip(maps, labels, strict=True) if lab == c]
+        if ms:
+            stats[c] = np.array([_ring_rates(m) for m in ms])
+
+    def q(a, lo=10, hi=90):
+        a = a[~np.isnan(a)]
+        return float(np.percentile(a, lo)), float(np.percentile(a, hi))
+
+    bg_clean = q(stats["none"][:, -1])
+    pattern = [c for c in ("Center", "Donut", "Edge-Loc", "Edge-Ring", "Loc", "Scratch") if c in stats]
+    floor = np.concatenate([np.nanmin(stats[c][:, :5], axis=1) for c in pattern])
+    bg_pattern = q(floor)
+    bg = float(np.median(floor))
+    gain_c = (stats["Center"][:, 0] - bg) / (1 - bg) if "Center" in stats else np.array([0.7, 0.9])
+    gain = tuple(float(np.clip(v, 0.2, 1.0)) for v in q(gain_c, 25, 75))
+    rnd = (stats["Random"][:, -1] - bg) / (1 - bg) if "Random" in stats else np.array([0.1, 0.3])
+    random_rate = tuple(float(np.clip(v, 0.02, 0.95)) for v in q(rnd))
+    near_full = q(stats["Near-full"][:, -1]) if "Near-full" in stats else (0.7, 0.9)
+
+    # Donut ring radius: excess-weighted mean radius of the ring profile.
+    donut_r = 0.52
+    if "Donut" in stats:
+        exc = np.clip(np.nanmean(stats["Donut"][:, :5], axis=0) - bg, 0, None)
+        if exc.sum() > 0:
+            donut_r = float(np.clip((exc * (np.arange(5) + 0.5) / 5).sum() / exc.sum(), 0.2, 0.75))
+
+    # Width: compare the real excess fail area with the synthetic area at scale 1.
+    cfg = load_default_config()
+    grid = die_grid(cfg.wafer.model_copy(update={"die_width_mm": 5.8, "die_height_mm": 5.8}))
+    rng = np.random.default_rng(seed)
+    g_mid = float(np.mean(gain))
+    scale = {}
+    for c in pattern:
+        real_area = max((np.nanmean(stats[c][:, -1]) - bg) / ((1 - bg) * g_mid), 1e-3)
+        synth_area = np.mean([_pattern_field(c, grid, rng, 1.0, donut_r).mean() for _ in range(50)])
+        ratio = real_area / max(synth_area, 1e-3)
+        # Blob-like patterns grow in two directions, rings and lines in one.
+        s = np.sqrt(ratio) if c in ("Center", "Loc", "Edge-Loc") else ratio
+        scale[c] = float(np.clip(s, 0.5, 3.0))
+    return MapProfile(bg_clean, bg_pattern, gain, random_rate, near_full, scale, donut_r=donut_r)
 
 
 # --------------------------------------------------------------------------- features

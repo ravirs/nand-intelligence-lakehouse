@@ -84,19 +84,40 @@ def load_mixedwm38(npz_path: str | Path, single_only: bool = True):
 
 
 def wafer_map_report(npz_path: str | Path, seed: int = 0, n_synth: int = 400) -> dict:
-    """Synthetic-trained vs real-trained wafer-map classifier, both tested on real maps."""
+    """Wafer-map classifiers tested on the same held-out real maps (30%).
+
+    * trained on the generator's default synthetic maps
+    * trained on synthetic maps from a ``MapProfile`` calibrated on summary statistics of
+      the real training split (70%); no real map is used for training
+    * trained on the real training split itself (the upper bound)
+    """
+    from dataclasses import asdict
+
     from sklearn.model_selection import train_test_split
 
     from nandlake.yield_intel import wafermaps as wm
 
     maps, labels = load_mixedwm38(npz_path)
     tr, te = train_test_split(np.arange(len(maps)), test_size=0.3, stratify=labels, random_state=seed)
+    train_maps, train_labels = [maps[i] for i in tr], [labels[i] for i in tr]
     test_maps, test_labels = [maps[i] for i in te], [labels[i] for i in te]
 
+    def score(ms, ls):
+        r = wm.evaluate(test_labels, wm.predict(wm.train_classifier(ms, ls), test_maps))
+        return {k: r[k] for k in ("accuracy", "macro_f1", "per_class_f1")}
+
     sm, sl = wm.synth_maps(n_synth, seed=1)
-    synth = wm.evaluate(test_labels, wm.predict(wm.train_classifier(sm, sl), test_maps))
-    real = wm.train_classifier([maps[i] for i in tr], [labels[i] for i in tr])
-    realr = wm.evaluate(test_labels, wm.predict(real, test_maps))
+    profile = wm.calibrate_profile(train_maps, train_labels, seed=seed)
+    cm_, cl = wm.synth_maps(n_synth, seed=1, profile=profile)
+
+    def ring_profile(ms, ls):
+        return {
+            c: np.nanmean(
+                [wm._ring_rates(m)[:5] for m, lab in zip(ms, ls, strict=True) if lab == c], axis=0
+            ).tolist()
+            for c in wm.CLASSES
+            if c in ls
+        }
 
     def fail_rate(ms, ls, c):
         v = [(m == 2).sum() / max((m > 0).sum(), 1) for m, lab in zip(ms, ls, strict=True) if lab == c]
@@ -105,10 +126,17 @@ def wafer_map_report(npz_path: str | Path, seed: int = 0, n_synth: int = 400) ->
     return {
         "maps": len(maps),
         "test_maps": len(te),
-        "trained_on_synthetic": {k: synth[k] for k in ("accuracy", "macro_f1", "per_class_f1")},
-        "trained_on_real": {k: realr[k] for k in ("accuracy", "macro_f1", "per_class_f1")},
+        "trained_on_synthetic": score(sm, sl),
+        "trained_on_calibrated_synthetic": score(cm_, cl),
+        "trained_on_real": score(train_maps, train_labels),
+        "profile": asdict(profile),
         "fail_rate_real": {c: fail_rate(maps, labels, c) for c in wm.CLASSES},
         "fail_rate_synthetic": {c: fail_rate(sm, sl, c) for c in wm.CLASSES},
+        "ring_profile": {
+            "real": ring_profile(train_maps, train_labels),
+            "synthetic": ring_profile(sm, sl),
+            "calibrated": ring_profile(cm_, cl),
+        },
     }
 
 

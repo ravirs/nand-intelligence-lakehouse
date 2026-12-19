@@ -94,7 +94,7 @@ def _pct(x, d=0):
     return f"{100 * x:.{d}f}%"
 
 
-def real_section(real: dict) -> str:
+def real_section(real: dict, assets: Path | None = None) -> str:
     """Section 7: the same models on public real datasets (from ``nandlake-real``)."""
     if not real:
         return ""
@@ -104,7 +104,30 @@ def real_section(real: dict) -> str:
         "methods on public real data, with <code>nandlake-real</code>.</p>",
     ]
     w = real.get("wafer_maps")
-    if w:
+    if w and "trained_on_calibrated_synthetic" in w:
+        syn, cal, rl = w["trained_on_synthetic"], w["trained_on_calibrated_synthetic"], w["trained_on_real"]
+        pr = w["profile"]
+        if assets is not None:
+            from nandlake.site.figures import calibration_profiles
+
+            calibration_profiles(w["ring_profile"], assets / "calibration.png")
+        parts.append(
+            f"<h3>Wafer maps: MixedWM38 ({w['maps']:,} single-pattern maps)</h3>"
+            "<table><tr><th>Classifier trained on</th><th>Tested on</th><th class=num>Accuracy</th><th class=num>Macro-F1</th></tr>"
+            f"<tr><td>Synthetic maps, generator defaults</td><td>Real (30%)</td><td class=num>{syn['accuracy']:.3f}</td><td class=num>{syn['macro_f1']:.3f}</td></tr>"
+            f"<tr><td>Synthetic maps, calibrated to the fab</td><td>Real (30%)</td><td class=num>{cal['accuracy']:.3f}</td><td class=num>{cal['macro_f1']:.3f}</td></tr>"
+            f"<tr><td>Real maps (70%)</td><td>Real (30%)</td><td class=num>{rl['accuracy']:.3f}</td><td class=num>{rl['macro_f1']:.3f}</td></tr></table>"
+            "<p>Trained on the generator's default maps, the classifier transfers poorly: real maps carry "
+            f"{_pct(w['fail_rate_real']['none'])} background fails against {_pct(w['fail_rate_synthetic']['none'], 1)}, and "
+            "stronger, larger patterns. <code>calibrate_profile</code> estimates a fab profile from summary statistics of the "
+            f"real training split only (background {_pct(pr['bg_pattern'][0])} to {_pct(pr['bg_pattern'][1])} around patterns, "
+            f"donut radius {pr['donut_r']:.2f}, per-class pattern widths). Synthetic maps drawn from it lift macro-F1 from "
+            f"{syn['macro_f1']:.2f} to {cal['macro_f1']:.2f} without a single real map in training; a model trained on real "
+            f"maps sets the ceiling at {rl['macro_f1']:.2f}.</p>"
+            '<figure><img src="assets/calibration.png" alt="Radial fail profiles by pattern for real, default synthetic '
+            'and calibrated synthetic maps"><figcaption>Radial fail profile per pattern class (training split).</figcaption></figure>'
+        )
+    elif w:
         syn, rl = w["trained_on_synthetic"], w["trained_on_real"]
         parts.append(
             f"<h3>Wafer maps: MixedWM38 ({w['maps']:,} single-pattern maps)</h3>"
@@ -285,7 +308,7 @@ promoted to the <code>champion</code> alias only if it is at least as good as th
 registry is Unity Catalog.</p>
 <table><tr><th>Model</th><th>Gates</th><th>Checks</th><th>Registry</th></tr>{life_rows}</table>
 
-{real_section(real)}
+{real_section(real, out / "assets")}
 
 <h2>Run it yourself</h2>
 <pre>pip install -e ".[all]"

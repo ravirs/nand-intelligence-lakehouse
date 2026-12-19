@@ -224,6 +224,41 @@ def commonality_bars(com: pd.DataFrame, path: Path):
     _save(fig, path)
 
 
+def calibration_profiles(ring_profile: dict, path: Path):
+    """Radial fail-rate profile per pattern class: real, default synthetic, calibrated synthetic."""
+    classes = ["Center", "Donut", "Edge-Loc", "Edge-Ring", "Loc", "Scratch", "Random", "Near-full"]
+    series = [
+        ("Real MixedWM38", "real", SERIES[0]),
+        ("Synthetic (default)", "synthetic", SERIES[1]),
+        ("Synthetic (calibrated)", "calibrated", SERIES[2]),
+    ]
+    fig, axes = plt.subplots(2, 4, figsize=(10, 4.6), sharex=True, sharey=True)
+    x = (np.arange(5) + 0.5) / 5
+    for ax, c in zip(axes.ravel(), classes, strict=True):
+        for label, key, color in series:
+            y = ring_profile[key].get(c)
+            if y is not None:
+                ax.plot(
+                    x, 100 * np.asarray(y), color=color, marker="o", markersize=3, linewidth=2, label=label
+                )
+        ax.set_title(c, fontsize=10, loc="left")
+        ax.set_ylim(0, 100)
+    for ax in axes[1]:
+        ax.set_xlabel("Wafer radius")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Fail rate (%)")
+    h, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(h, labels, loc="upper left", ncol=3, frameon=False, bbox_to_anchor=(0.0, 1.04))
+    fig.suptitle(
+        "Radial fail profile by pattern: calibration closes the synthetic-to-real gap",
+        x=0.0,
+        y=1.1,
+        ha="left",
+        fontweight="bold",
+    )
+    _save(fig, path)
+
+
 def build_all(results_dir: Path, assets: Path, results: dict) -> dict[str, str]:
     assets.mkdir(parents=True, exist_ok=True)
     t = results_dir / "tables"

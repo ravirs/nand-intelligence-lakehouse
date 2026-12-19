@@ -32,12 +32,24 @@ Kaggle pickle if you have it.
 
 ## What the results show
 
-**Wafer maps.** The radial and angular features classify real MixedWM38 single-pattern
-maps almost perfectly when trained on real maps (macro-F1 about 0.98). Trained only on
-synthetic maps, they transfer poorly (macro-F1 about 0.27). The reason is measurable: real
-maps have about 8% background fails and patterns covering 20 to 30% of the wafer, against
-about 1% and 3 to 8% in the generator. Calibrating `synth_maps` and the generator's spatial
-signatures to real fallout is the next improvement.
+**Wafer maps.** All three classifiers are tested on the same held-out 30% of real
+MixedWM38 single-pattern maps:
+
+| Trained on | Macro-F1 |
+|------------|---------:|
+| Synthetic maps, generator defaults | 0.27 |
+| Synthetic maps, calibrated to the fab (`calibrate_profile`) | 0.82 |
+| Real maps (70% split), the ceiling | 0.98 |
+
+The default generator models a healthy WS1 line: about 1% background fails and compact
+patterns. Real MixedWM38 maps have about 8% background fails on clean wafers, about 19%
+around patterns, stronger and wider patterns, and smaller donut rings.
+`wafermaps.calibrate_profile` estimates a `MapProfile` from summary statistics of the real
+training split only: fail-rate percentiles by class, the lowest ring rate around patterns,
+the centre-ring rate of Center wafers, the donut radius, and a width scale per class from
+the excess fail area. `synth_maps(..., profile=...)` then draws maps from it. No real map is
+used for training, and the test split is never looked at. The remaining errors are mostly Loc
+(real Loc blobs sit nearer the edge) and Near-full.
 
 **SECOM.** The same XGBoost model scores ROC-AUC about 0.70 under shuffled 5-fold
 cross-validation and about 0.59 on a time-ordered 70/30 holdout. SECOM rows are in time
