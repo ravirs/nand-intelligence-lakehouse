@@ -72,3 +72,23 @@ def test_default_synth_maps_unchanged_by_profile_support():
     b, _ = wm.synth_maps(3, seed=4, profile=None)
     assert all((x == y).all() for x, y in zip(a, b, strict=True))
     assert a[0].shape == (20, 26)
+
+
+def test_calibration_recovers_loc_position_and_near_full_edge():
+    target = wm.MapProfile(
+        bg_clean=(0.06, 0.10),
+        bg_pattern=(0.15, 0.20),
+        gain=(0.6, 0.8),
+        random_rate=(0.3, 0.4),
+        near_full=(0.85, 0.95),
+        scale={"Loc": 2.0},
+        loc_r=(0.7, 0.8),
+        loc_gain=(0.7, 0.8),
+        random_clump=0.6,
+        near_full_edge=0.8,
+    )
+    maps, labels = wm.synth_maps(25, seed=3, profile=target)
+    est = wm.calibrate_profile(maps, labels)
+    assert 0.55 < np.mean(est.loc_r) < 0.9
+    assert est.near_full_edge < 0.95
+    assert est.random_clump > 0.1

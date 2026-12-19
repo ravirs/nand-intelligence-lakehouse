@@ -130,7 +130,7 @@ The pipeline runs on synthetic data so every result can be checked against groun
 
 | Dataset | Result | What it shows |
 |---------|--------|---------------|
-| MixedWM38 wafer maps (8k single-pattern maps) | macro-F1 on real test maps: 0.27 trained on default synthetic maps, **0.82 on synthetic maps calibrated to the fab**, 0.98 trained on real maps | a generator calibrated from fab summary statistics trains a classifier that works on real wafers |
+| MixedWM38 wafer maps (8k single-pattern maps) | macro-F1 on real test maps: 0.27 trained on default synthetic maps, **0.89 on synthetic maps calibrated to the fab**, 0.98 trained on real maps | a generator calibrated from fab summary statistics trains a classifier that works on real wafers |
 | UCI SECOM fab sensors | ROC-AUC 0.70 shuffled 5-fold; 0.59 time-ordered holdout | process drift: validation must respect time order |
 | MVTec AD textures (grid, tile, leather) | PatchCore + pretrained ResNet-18: image AUROC 0.84 / 0.98 / 1.00 | the hand-crafted model suits aligned NAND arrays only; real images need pretrained features |
 

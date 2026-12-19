@@ -121,7 +121,13 @@ def real_section(real: dict, assets: Path | None = None) -> str:
             f"{_pct(w['fail_rate_real']['none'])} background fails against {_pct(w['fail_rate_synthetic']['none'], 1)}, and "
             "stronger, larger patterns. <code>calibrate_profile</code> estimates a fab profile from summary statistics of the "
             f"real training split only (background {_pct(pr['bg_pattern'][0])} to {_pct(pr['bg_pattern'][1])} around patterns, "
-            f"donut radius {pr['donut_r']:.2f}, per-class pattern widths). Synthetic maps drawn from it lift macro-F1 from "
+            f"donut radius {pr['donut_r']:.2f}, per-class pattern widths"
+            + (
+                f", Loc clusters centred near {pr['loc_r'][0]:.2f} to {pr['loc_r'][1]:.2f} of the radius"
+                if "loc_r" in pr
+                else ""
+            )
+            + ", patchy Random fallout and a Near-full edge fall-off). Synthetic maps drawn from it lift macro-F1 from "
             f"{syn['macro_f1']:.2f} to {cal['macro_f1']:.2f} without a single real map in training; a model trained on real "
             f"maps sets the ceiling at {rl['macro_f1']:.2f}.</p>"
             '<figure><img src="assets/calibration.png" alt="Radial fail profiles by pattern for real, default synthetic '

@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> None:
         res["wafer_maps"] = wafer_map_report(a.mixedwm38)
         print(
             "MixedWM38",
-            {k: res["wafer_maps"][k]["macro_f1"] for k in ("trained_on_synthetic", "trained_on_real")},
+            {k: v["macro_f1"] for k, v in res["wafer_maps"].items() if k.startswith("trained_on")},
         )
     if a.mvtec:
         res["mvtec"] = mvtec_report(a.mvtec, a.categories.split(","), a.weights)

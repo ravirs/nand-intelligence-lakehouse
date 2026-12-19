@@ -67,6 +67,10 @@ class MapProfile:
     scale: dict[str, float] = field(default_factory=dict)  # pattern width per class
     donut_r: float = 0.52  # radius of the Donut ring, as a fraction of the wafer radius
     die_mm: float = 5.8  # square die pitch; 5.8 mm gives about 2,000 dies per wafer
+    loc_r: tuple[float, float] = (0.2, 0.7)  # radius of the Loc cluster centre
+    loc_gain: tuple[float, float] | None = None  # fail probability added inside a Loc cluster
+    random_clump: float = 0.0  # 0 = uniform Random fallout, 1 = strongly clustered
+    near_full_edge: float = 1.0  # outer-ring fail rate of Near-full wafers relative to the inside
 
 
 def synth_maps(
@@ -107,18 +111,52 @@ def _profiled_p(cls: str, grid: pd.DataFrame, rng: np.random.Generator, pr: MapP
     if cls == "none":
         return np.full(n, rng.uniform(*pr.bg_clean))
     bg = rng.uniform(*pr.bg_pattern)
+    r = grid.r_norm.to_numpy()
     if cls == "Near-full":
-        return np.clip(rng.uniform(*pr.near_full) + rng.normal(0, 0.05, n), 0, 1)
+        edge = 1 - (1 - pr.near_full_edge) * _sigmoid((r - 0.82) / 0.04)
+        return np.clip(rng.uniform(*pr.near_full) * edge + rng.normal(0, 0.05, n), 0, 1)
     if cls == "Random":
-        return np.full(n, bg + (1 - bg) * rng.uniform(*pr.random_rate))
-    fld = _pattern_field(cls, grid, rng, pr.scale.get(cls, 1.0), pr.donut_r)
-    return bg + (1 - bg) * rng.uniform(*pr.gain) * fld
+        rate = rng.uniform(*pr.random_rate)
+        if pr.random_clump > 0:  # real Random fallout comes in patches, not evenly spread
+            clump = _clump_field(grid, rng)
+            rate = rate * ((1 - pr.random_clump) + pr.random_clump * clump)
+        return bg + (1 - bg) * np.clip(rate, 0, 1)
+    fld = _pattern_field(cls, grid, rng, pr.scale.get(cls, 1.0), pr.donut_r, pr.loc_r)
+    gain = pr.loc_gain if (cls == "Loc" and pr.loc_gain) else pr.gain
+    return bg + (1 - bg) * rng.uniform(*gain) * fld
 
 
-def _pattern_field(cls, grid, rng, scale, donut_r):
+def _sigmoid(z):
+    return 1.0 / (1.0 + np.exp(-z))
+
+
+def _xy(grid: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    return grid.x_mm.to_numpy() / grid.x_mm.abs().max(), grid.y_mm.to_numpy() / grid.y_mm.abs().max()
+
+
+def _clump_field(grid: pd.DataFrame, rng: np.random.Generator, bumps: int = 5) -> np.ndarray:
+    """Smooth random field with mean 1: a few broad bumps scattered over the wafer."""
+    x, y = _xy(grid)
+    f = np.zeros(len(grid))
+    for _ in range(bumps):
+        cx, cy = rng.uniform(-1, 1, 2)
+        f += rng.uniform(0.5, 1.5) * np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * 0.3**2))
+    return f / max(f.mean(), 1e-9)
+
+
+def _pattern_field(cls, grid, rng, scale, donut_r, loc_r=(0.2, 0.7)):
+    r = grid.r_norm.to_numpy()
     if cls == "Donut":  # ring radius from the profile instead of the generator's default
-        r = grid.r_norm.to_numpy()
-        return np.exp(-(((r - rng.uniform(donut_r - 0.05, donut_r + 0.05)) / (0.09 * scale)) ** 2))
+        return np.exp(-(((r - rng.uniform(donut_r - 0.1, donut_r + 0.1)) / (0.09 * scale)) ** 2))
+    if cls == "Loc":  # a compact, dense cluster whose centre sits where the fab's clusters sit
+        x, y = _xy(grid)
+        rr, tt = rng.uniform(*loc_r), rng.uniform(-np.pi, np.pi)
+        # Real clusters are rarely round: stretch the blob along a random direction.
+        dx, dy = x - rr * np.cos(tt), y - rr * np.sin(tt)
+        a, k = rng.uniform(0, np.pi), rng.uniform(1.0, 2.5)
+        u, v = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+        d = np.hypot(u / np.sqrt(k), v * np.sqrt(k))
+        return _sigmoid((0.11 * scale - d) / 0.03)
     return signature_field(cls, grid, rng, scale=scale)
 
 
@@ -159,6 +197,26 @@ def calibrate_profile(maps: list[np.ndarray], labels: list[str], seed: int = 0) 
     rnd = (stats["Random"][:, -1] - bg) / (1 - bg) if "Random" in stats else np.array([0.1, 0.3])
     random_rate = tuple(float(np.clip(v, 0.02, 0.95)) for v in q(rnd))
     near_full = q(stats["Near-full"][:, -1]) if "Near-full" in stats else (0.7, 0.9)
+    near_full_edge = 1.0
+    if "Near-full" in stats:
+        nf = np.nanmean(stats["Near-full"][:, :5], axis=0)
+        near_full_edge = float(np.clip(nf[4] / max(nf[:4].mean(), 1e-6), 0.5, 1.0))
+        near_full = tuple(float(min(v / (0.8 + 0.2 * near_full_edge), 1.0)) for v in near_full)
+
+    # Loc: where the densest 9x9 patch sits, and how dense it is.
+    loc_r, loc_gain = (0.2, 0.7), None
+    peaks = [_densest_patch(m) for m, lab in zip(maps, labels, strict=True) if lab == "Loc"]
+    if peaks:
+        pk = np.array(peaks)
+        loc_r = tuple(float(np.clip(v, 0.05, 0.9)) for v in q(pk[:, 0]))
+        loc_gain = tuple(float(np.clip((v - bg) / (1 - bg), 0.2, 1.0)) for v in q(pk[:, 1]))
+
+    # Random: real Random fallout is patchy; compare its densest patch with its mean rate.
+    random_clump = 0.0
+    rnd_maps = [m for m, lab in zip(maps, labels, strict=True) if lab == "Random"]
+    if rnd_maps:
+        excess = np.median([_densest_patch(m)[1] / max(_ring_rates(m)[-1], 1e-6) for m in rnd_maps])
+        random_clump = float(np.clip((excess - 1.0) / 1.5, 0.0, 1.0))
 
     # Donut ring radius: excess-weighted mean radius of the ring profile.
     donut_r = 0.52
@@ -174,13 +232,36 @@ def calibrate_profile(maps: list[np.ndarray], labels: list[str], seed: int = 0) 
     g_mid = float(np.mean(gain))
     scale = {}
     for c in pattern:
-        real_area = max((np.nanmean(stats[c][:, -1]) - bg) / ((1 - bg) * g_mid), 1e-3)
-        synth_area = np.mean([_pattern_field(c, grid, rng, 1.0, donut_r).mean() for _ in range(50)])
+        g_c = float(np.mean(loc_gain)) if (c == "Loc" and loc_gain) else g_mid
+        real_area = max((np.nanmean(stats[c][:, -1]) - bg) / ((1 - bg) * g_c), 1e-3)
+        synth_area = np.mean([_pattern_field(c, grid, rng, 1.0, donut_r, loc_r).mean() for _ in range(50)])
         ratio = real_area / max(synth_area, 1e-3)
         # Blob-like patterns grow in two directions, rings and lines in one.
         s = np.sqrt(ratio) if c in ("Center", "Loc", "Edge-Loc") else ratio
         scale[c] = float(np.clip(s, 0.5, 3.0))
-    return MapProfile(bg_clean, bg_pattern, gain, random_rate, near_full, scale, donut_r=donut_r)
+    return MapProfile(
+        bg_clean,
+        bg_pattern,
+        gain,
+        random_rate,
+        near_full,
+        scale,
+        donut_r=donut_r,
+        loc_r=loc_r,
+        loc_gain=loc_gain,
+        random_clump=random_clump,
+        near_full_edge=near_full_edge,
+    )
+
+
+def _densest_patch(m: np.ndarray, size: int = 9) -> tuple[float, float]:
+    """Radius and fail rate of the densest ``size`` x ``size`` patch of on-wafer dies."""
+    valid, r, *_ = _coords(m)
+    fails = ndimage.uniform_filter(((m == 2) & valid).astype(float), size)
+    cover = ndimage.uniform_filter(valid.astype(float), size)
+    dens = np.where(valid & (cover > 0.6), fails / np.maximum(cover, 1e-9), 0.0)
+    iy, ix = np.unravel_index(dens.argmax(), dens.shape)
+    return float(r[iy, ix]), float(dens[iy, ix])
 
 
 # --------------------------------------------------------------------------- features

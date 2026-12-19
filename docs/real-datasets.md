@@ -38,7 +38,7 @@ MixedWM38 single-pattern maps:
 | Trained on | Macro-F1 |
 |------------|---------:|
 | Synthetic maps, generator defaults | 0.27 |
-| Synthetic maps, calibrated to the fab (`calibrate_profile`) | 0.82 |
+| Synthetic maps, calibrated to the fab (`calibrate_profile`) | 0.89 |
 | Real maps (70% split), the ceiling | 0.98 |
 
 The default generator models a healthy WS1 line: about 1% background fails and compact
@@ -47,9 +47,16 @@ around patterns, stronger and wider patterns, and smaller donut rings.
 `wafermaps.calibrate_profile` estimates a `MapProfile` from summary statistics of the real
 training split only: fail-rate percentiles by class, the lowest ring rate around patterns,
 the centre-ring rate of Center wafers, the donut radius, and a width scale per class from
-the excess fail area. `synth_maps(..., profile=...)` then draws maps from it. No real map is
-used for training, and the test split is never looked at. The remaining errors are mostly Loc
-(real Loc blobs sit nearer the edge) and Near-full.
+the excess fail area. It also measures where the densest patch of each Loc wafer sits (real
+Loc clusters sit near the edge, at about 0.75 of the radius) and how dense it is, how patchy
+Random fallout is, and how much Near-full wafers fall off at the edge. `synth_maps(...,
+profile=...)` then draws maps from it, with elongated Loc clusters and clustered Random
+fallout. No real map is used for training, and the test split is never looked at.
+
+The first calibration (background, gain, widths, donut radius) reached 0.82. Loc (F1 0.69)
+and Near-full (0.73) were the weak classes. Adding the Loc position, density and shape, the
+Random clustering and the Near-full edge fall-off lifted Loc to 0.93, Near-full to 0.90 and
+macro-F1 to 0.89. The weakest classes now are Center (0.77) and Donut (0.82).
 
 **SECOM.** The same XGBoost model scores ROC-AUC about 0.70 under shuffled 5-fold
 cross-validation and about 0.59 on a time-ordered 70/30 holdout. SECOM rows are in time
