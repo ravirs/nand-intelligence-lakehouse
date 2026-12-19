@@ -3,6 +3,7 @@
 The end-to-end run takes about half a minute, so it is built once per session.
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -196,3 +197,21 @@ def test_registry_promotes_only_gated_models(results):
         else:
             assert life["version"] is None and not life["promoted"]
     assert any(life["promoted"] for life in lifes)
+
+
+def test_llm_check_scores_reports_without_calling_claude(mid_lakehouse, tmp_path, monkeypatch):
+    """The Claude check runs end to end with a stand-in model that echoes the rules."""
+    from nandlake.copilot import llm, llm_check
+
+    def fake_report(rep, effort="high"):
+        top = rep.hypotheses[0].mechanism if rep.hypotheses else "none"
+        return f"Finding [E1] and [E99].\n\nPrimary mechanism: {top}"
+
+    monkeypatch.setattr(llm, "write_report", fake_report)
+    monkeypatch.setattr(llm, "ask", lambda tk, q, effort="high": "Edge loss [E1].")
+    llm_check.main(["--lakehouse", str(mid_lakehouse), "--n", "3", "--out", str(tmp_path)])
+    s = json.loads((tmp_path / "summary.json").read_text())
+    assert s["n"] == 3 and s["reports_with_citations"] == 1.0
+    assert s["claude_top1_agreement"] == s["rules_top1_agreement"]
+    assert s["reports_with_invented_ids"] == 3  # E99 does not exist and is flagged
+    assert llm_check.score_report("Primary mechanism: retention", 2)["primary"] == "retention"

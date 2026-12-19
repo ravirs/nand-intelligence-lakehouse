@@ -90,7 +90,12 @@ With Claude (model `claude-opus-5-5`, server-side refusal fallback enabled):
 ant auth login   # or set ANTHROPIC_API_KEY
 nandlake-fa L260013-W07-X20Y17 --llm    # Claude writes the report from the cited evidence
 nandlake-fa "which tester overkills leakage?" --ask   # Claude drives the tools itself
+nandlake-llm-check --lakehouse data/lakehouse --n 8 --out docs/llm_check   # score Claude vs ground truth
 ```
+
+`nandlake-llm-check` investigates failing dies whose root cause the generator knows. It checks
+that the mechanism Claude ranks first matches the truth, and that every evidence id Claude
+cites exists. It also runs one `--ask` question. See [docs/llm-check.md](docs/llm-check.md).
 
 As an MCP server, so any MCP client (Claude Code, Claude Desktop) can use the same tools:
 

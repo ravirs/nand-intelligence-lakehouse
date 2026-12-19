@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import os
 
-from nandlake.copilot.investigator import Report
+from nandlake.copilot.investigator import MECHANISM_DOC, Report
 from nandlake.copilot.toolkit import FAToolkit
 
 MODEL = os.environ.get("NANDLAKE_CLAUDE_MODEL", "claude-opus-5-5")
@@ -51,7 +51,8 @@ def write_report(report: Report, effort: str = "high") -> str:
         f"Evidence pack (JSON):\n{report.evidence_json()}\n\n"
         "Candidate mechanisms already scored by rules (you may disagree if the evidence says so):\n"
         + "\n".join(f"- {h.mechanism}: score {h.score}; " + "; ".join(h.reasons) for h in report.hypotheses)
-        + "\n\nWrite the FA report in Markdown."
+        + "\n\nWrite the FA report in Markdown. End with one line exactly like "
+        "`Primary mechanism: <name>`, where <name> is one of: " + ", ".join(sorted(MECHANISM_DOC)) + "."
     )
     with client.beta.messages.stream(
         model=MODEL,

@@ -38,6 +38,7 @@ nandlake-fa = "nandlake.copilot.cli:main"
 nandlake-mcp = "nandlake.copilot.mcp_server:main"
 nandlake-site = "nandlake.site.build:main"
 nandlake-real = "nandlake.real_data:main"
+nandlake-llm-check = "nandlake.copilot.llm_check:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nandlake"]
