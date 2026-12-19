@@ -121,6 +121,9 @@ con.sql("""
    on the Unity Catalog tables, logs to MLflow, registers the gated models as
    `nand_intelligence.ml.<model>` with a `champion` alias, and writes `ml.run_metrics`,
    `ml.promotion_decisions` and `ml.commonality`.
+4. Optional: open `notebooks/databricks/03_real_datasets.py` and run all. It downloads UCI SECOM
+   and MixedWM38 into the `real.raw` volume, calibrates the synthetic wafer-map generator to the
+   real maps, and writes `ml.real_results` and `ml.wafer_map_profile`.
 
 ## Real datasets
 
