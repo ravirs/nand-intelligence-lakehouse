@@ -250,7 +250,7 @@ def build(results_dir: Path, out: Path, real_path: Path | None = None) -> Path:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NAND Intelligence Lakehouse</title><meta name="description" content="AI-powered NAND test, yield and failure analytics on synthetic and open semiconductor data.">
 <style>{CSS}</style></head><body><main>
-<nav><a href="{REPO}">GitHub repo</a><a href="#lakehouse">Lakehouse</a><a href="#yield">Yield</a>
+<nav><a href="{REPO}">GitHub repo</a><a href="{REPO}/blob/main/docs/case-study.md">Case study</a><a href="#lakehouse">Lakehouse</a><a href="#yield">Yield</a>
 <a href="#adaptive">Adaptive test</a><a href="#defects">Defects</a><a href="#copilot">FA copilot</a><a href="#mlops">MLOps</a><a href="#real">Real data</a></nav>
 <h1>NAND Intelligence Lakehouse</h1>
 <p class="lede">A public reference implementation of AI-powered semiconductor test, yield and failure analytics:

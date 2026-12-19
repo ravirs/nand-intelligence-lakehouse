@@ -25,6 +25,9 @@ built on **synthetic NAND test data** and open semiconductor datasets.
 **Live demo:** https://ravirs.github.io/nand-intelligence-lakehouse/ (charts, metrics and example FA
 reports; source in [site/](site/), published by the `pages` workflow).
 
+**Case study:** [docs/case-study.md](docs/case-study.md), a two-page summary of the problem,
+the results, the key decisions and interview talking points.
+
 <p align="center">
   <img src="site/assets/commonality.png" width="48%" alt="Commonality analysis bar chart">
   <img src="site/assets/adaptive_frontier.png" width="48%" alt="Adaptive test frontier">
